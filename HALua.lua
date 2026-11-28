@@ -10,7 +10,6 @@
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local CoreGui = (type(gethui) == "function" and gethui()) or (pcall(function() return game:GetService("CoreGui") end) and game:GetService("CoreGui")) or Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local LuannyUi = {}
@@ -998,161 +997,256 @@ end
 
 
 --// ============================================================
---// Loading Animation（移植自 XoneScriptK BuildDrawingLoader）
---// 用法: local Loader = UI:ShowLoader({Title="Httadmin"})
+--// Loading Animation —— XoneScriptK BuildDrawingLoader 原版同款
+--// 用法: local Loader = UI:ShowLoader({Title="XoneScriptK"})
 --//       Loader:Set(1, "Loading assets...")  Loader:Destroy()
 --// ============================================================
-local LoaderAccent = Color3.fromRGB(70, 130, 255)
-local LoaderAccentTip = LoaderAccent:Lerp(Color3.fromRGB(255, 255, 255), 0.35)
+local LoaderLibrary = {
+	Accent = Color3.fromHex("7885f5");
+	DefaultLogo = "rbxassetid://137471704746518";
+	_CustomLogo = nil;
+	_LoaderImageCache = {};
+	AccentCallbacks = {};
+};
+function LoaderLibrary:OnAccent(Fn)
+	if typeof(Fn) ~= "function" then return end;
+	table.insert(self.AccentCallbacks, Fn);
+	Fn(self.Accent);
+end;
+function ResolveLoaderImage(Source)
+    if Source == false then return nil end
+    local function ValidImage(D)
+        return type(D) == "string" and #D > 100
+            and (string.sub(D, 1, 4) == "\137PNG" or string.sub(D, 1, 2) == "\255\216")
+    end
+    local function HttpGet(Url)
+        local Ok, D = pcall(function() return game:HttpGet(Url) end)
+        if Ok and type(D) == "string" and #D > 0 then return D end
+        return nil
+    end
+    local function NestedAssetId(D)
+        if type(D) ~= "string" or ValidImage(D) then return nil end
+        return string.match(D, "rbxassetid://(%d+)")
+            or string.match(D, "roblox%.com/asset/%?id=(%d+)")
+            or string.match(D, "[?&]id=(%d+)")
+    end
+    local function FetchAsset(Id, Depth)
+        local Urls = {
+            "https://assetdelivery.roblox.com/v1/asset?id=" .. Id,
+            "https://www.roblox.com/asset?id=" .. Id,
+        }
+        for _, Url in ipairs(Urls) do
+            local D = HttpGet(Url)
+            if ValidImage(D) then return D end
+            local Nested = NestedAssetId(D)
+            if Depth > 0 and Nested and Nested ~= Id then
+                local ImageData = FetchAsset(Nested, Depth - 1)
+                if ImageData then return ImageData end
+            end
+        end
+        return nil
+    end
+    if Source == nil then Source = LoaderLibrary._CustomLogo or LoaderLibrary.DefaultLogo end
+    if typeof(Source) == "number" then Source = "rbxassetid://" .. tostring(Source) end
+    if typeof(Source) ~= "string" then return nil end
+    LoaderLibrary._LoaderImageCache = LoaderLibrary._LoaderImageCache or {}
+    local Cached = LoaderLibrary._LoaderImageCache[Source]
+    if ValidImage(Cached) then return Cached end
+    local Id = string.match(Source, "^rbxassetid://(%d+)$")
+        or string.match(Source, "^rbxthumb://.*[?&]id=(%d+)")
+    local D
+    if Id then
+        D = FetchAsset(Id, 2)
+    elseif string.match(Source, "^https?://") then
+        D = HttpGet(Source)
+    elseif isfile and isfile(Source) then
+        local Ok, FileData = pcall(readfile, Source)
+        if Ok then D = FileData end
+    end
+    if ValidImage(D) then
+        LoaderLibrary._LoaderImageCache[Source] = D
+        return D
+    end
+    return nil
+end
+function BuildDrawingLoader(Title, WindowSize, LogoSrc)
+    local Camera = Workspace.CurrentCamera
+    local Drawings = {}
+    local MiddleX = (Camera.ViewportSize.X / 2) - (WindowSize.X / 2)
+    local MiddleY = (Camera.ViewportSize.Y / 2) - (WindowSize.Y / 2)
+    local WindowOutline = Drawing.new("Square")
+    WindowOutline.Size = WindowSize
+    WindowOutline.Thickness = 0
+    WindowOutline.Color = Color3.fromHex("#000005")
+    WindowOutline.Visible = false
+    WindowOutline.Filled = true
+    WindowOutline.Position = Vector2.new(MiddleX, MiddleY)
+    table.insert(Drawings, WindowOutline)
+    local WindowOutlineBorder = Drawing.new("Square")
+    WindowOutlineBorder.Size = Vector2.new(WindowOutline.Size.X - 2, WindowOutline.Size.Y - 2)
+    WindowOutlineBorder.Position = Vector2.new(WindowOutline.Position.X + 1, WindowOutline.Position.Y + 1)
+    WindowOutlineBorder.Thickness = 0
+    WindowOutlineBorder.Color = Color3.fromHex("#7885f5")
+    WindowOutlineBorder.Visible = false
+    WindowOutlineBorder.Filled = true
+    table.insert(Drawings, WindowOutlineBorder)
+    local WindowFrame = Drawing.new("Square")
+    WindowFrame.Size = Vector2.new(WindowOutlineBorder.Size.X - 2, WindowOutlineBorder.Size.Y - 2)
+    WindowFrame.Position = Vector2.new(WindowOutlineBorder.Position.X + 1, WindowOutlineBorder.Position.Y + 1)
+    WindowFrame.Thickness = 0
+    WindowFrame.Transparency = 1
+    WindowFrame.Color = Color3.fromHex("#191919")
+    WindowFrame.Visible = false
+    WindowFrame.Filled = true
+    table.insert(Drawings, WindowFrame)
+    local WindowTitle = Drawing.new("Text")
+    WindowTitle.Font = Drawing.Fonts.Plex
+    WindowTitle.Size = 13
+    WindowTitle.Color = Color3.fromHex("#e8e8e8")
+    WindowTitle.Text = Title
+    WindowTitle.Position = Vector2.new(WindowFrame.Position.X + (WindowFrame.Size.X / 2), WindowOutlineBorder.Position.Y + 8)
+    WindowTitle.Visible = false
+    WindowTitle.Center = true
+    WindowTitle.Outline = false
+    table.insert(Drawings, WindowTitle)
+    local WindowText = Drawing.new("Text")
+    WindowText.Font = Drawing.Fonts.Plex
+    WindowText.Size = 13
+    WindowText.Color = Color3.fromHex("#e8e8e8")
+    WindowText.Visible = false
+    WindowText.Center = true
+    WindowText.Outline = false
+    table.insert(Drawings, WindowText)
+    local SliderInline = Drawing.new("Square")
+    SliderInline.Size = Vector2.new(205, 15)
+    SliderInline.Color = Color3.fromHex("#323232")
+    SliderInline.Transparency = 0.75
+    SliderInline.Thickness = 0
+    SliderInline.Visible = false
+    SliderInline.Filled = true
+    table.insert(Drawings, SliderInline)
+    local SliderOutline = Drawing.new("Square")
+    SliderOutline.Size = Vector2.new(SliderInline.Size.X - 2, SliderInline.Size.Y - 2)
+    SliderOutline.Color = Color3.fromHex("#000005")
+    SliderOutline.Transparency = 0.5
+    SliderOutline.Thickness = 0
+    SliderOutline.Visible = false
+    SliderOutline.Filled = true
+    table.insert(Drawings, SliderOutline)
+    local SliderFrame = Drawing.new("Square")
+    SliderFrame.Color = Color3.fromHex("#7885f5")
+    SliderFrame.Transparency = 0.75
+    SliderFrame.Thickness = 0
+    SliderFrame.Visible = false
+    SliderFrame.Filled = true
+    table.insert(Drawings, SliderFrame)
+    local SliderTip = Drawing.new("Square")
+    SliderTip.Color = Color3.fromHex("#b9c1ff")
+    SliderTip.Transparency = 0.45
+    SliderTip.Thickness = 0
+    SliderTip.Visible = false
+    SliderTip.Filled = true
+    table.insert(Drawings, SliderTip)
+    local MiddleIcon = Drawing.new("Image");
+    MiddleIcon.Size = Vector2.new(185, 185);
+    pcall(function() MiddleIcon.Rounding = 5 end);
+    MiddleIcon.Transparency = 1;
+    MiddleIcon.Visible = false;
+    local LogoData = ResolveLoaderImage(LogoSrc);
+    local LogoReady = false;
+    if LogoData then
+        LogoReady = pcall(function() MiddleIcon.Data = LogoData end);
+    end
+    table.insert(Drawings, MiddleIcon);
+    SliderInline.Position = Vector2.new(
+        WindowOutline.Position.X + (WindowOutline.Size.X / 2) - (SliderOutline.Size.X / 2),
+        (WindowOutline.Position.Y + WindowOutline.Size.Y) - 30
+    );
+    SliderOutline.Position = Vector2.new(SliderInline.Position.X + 1, SliderInline.Position.Y + 1);
+    SliderFrame.Position = Vector2.new(SliderInline.Position.X + 1, SliderInline.Position.Y + 1);
+    WindowText.Position = Vector2.new(WindowFrame.Position.X + (WindowFrame.Size.X / 2), SliderInline.Position.Y - 16);
+    MiddleIcon.Position = Vector2.new(
+        WindowOutline.Position.X + (WindowOutline.Size.X / 2) - (MiddleIcon.Size.X / 2),
+        WindowOutline.Position.Y + (WindowOutline.Size.Y / 2) - (MiddleIcon.Size.Y / 2) - 15
+    );
+    MiddleIcon.Transparency = 1;
+    local function ApplyAccent(C)
+        WindowOutlineBorder.Color = C;
+        SliderFrame.Color = C;
+        SliderTip.Color = C:Lerp(Color3.fromRGB(255, 255, 255), 0.35);
+    end;
+    LoaderLibrary:OnAccent(ApplyAccent);
+    local FadeTargets = {}
+    local FadeVisible = {}
+    for _, D in ipairs(Drawings) do
+        FadeTargets[D] = D.Transparency
+        FadeVisible[D] = true
+        D.Visible = false
+        D.Transparency = 0
+    end
+    FadeVisible[MiddleIcon] = LogoReady
+    FadeVisible[SliderTip] = false
+    local RS = game:GetService("RunService")
+    local function Fade(From, To, Duration)
+        local Start = os.clock()
+        while true do
+            local T = math.min((os.clock() - Start) / Duration, 1)
+            local E = T * T * (3 - 2 * T)
+            local A = From + (To - From) * E
+            for D, Target in pairs(FadeTargets) do
+                pcall(function() D.Transparency = Target * A end)
+            end
+            if T >= 1 then break end
+            RS.RenderStepped:Wait()
+        end
+    end
+    local Max = 2
+    local BarFull = SliderInline.Size.X - 2
+    local CurW, TargetW = 0, 0
+    local SlideDone = false
+    task.spawn(function()
+        while not SlideDone do
+            local Dt = RS.RenderStepped:Wait()
+            CurW = CurW + (TargetW - CurW) * math.min(Dt * 10, 1)
+            if math.abs(TargetW - CurW) < 0.4 then CurW = TargetW end
+            local W = math.max(CurW, 0)
+            SliderFrame.Size = Vector2.new(W, SliderInline.Size.Y - 2)
+            SliderTip.Visible = W > 3
+            SliderTip.Size = Vector2.new(math.min(W, 2.5), SliderInline.Size.Y - 2)
+            SliderTip.Position = Vector2.new(SliderInline.Position.X + 1 + math.max(W - 2.5, 0), SliderInline.Position.Y + 1)
+        end
+    end)
+    local Loader = { _Max = Max }
+    local Destroyed = false
+    function Loader:Set(Val, Txt)
+        if Destroyed then return end
+        if Val ~= nil then TargetW = BarFull * (math.clamp(tonumber(Val) or 0, 0, Max) / Max) end
+        if Txt ~= nil then WindowText.Text = tostring(Txt) end
+    end
+    function Loader:Destroy()
+        if Destroyed then return end
+        Destroyed = true
+        for K, Fn in ipairs(LoaderLibrary.AccentCallbacks) do
+            if Fn == ApplyAccent then table.remove(LoaderLibrary.AccentCallbacks, K) break end
+        end
+        Fade(1, 0, 0.3)
+        SlideDone = true
+        for _, D in ipairs(Drawings) do pcall(function() D:Remove() end) end
+    end
+    for _, D in ipairs(Drawings) do
+        D.Visible = FadeVisible[D]
+    end
+    Fade(0, 1, 0.35)
+    return Loader
+end
 
 function LuannyUi:ShowLoader(options)
-    options = typeof(options) == "table" and options or {}
-    local loaderTitle = options.Title or "Loading"
-    local loaderMax = tonumber(options.Max) or 2
-    local logoSrc = options.Icon
-    if logoSrc == nil then logoSrc = options.Logo end
-    if logoSrc == nil then logoSrc = "rbxassetid://137471704746518" end
-    if logoSrc == false then logoSrc = nil end
-    if typeof(logoSrc) == "number" then logoSrc = "rbxassetid://" .. tostring(logoSrc) end
-
-    if CoreGui:FindFirstChild("LuannyLoader") then CoreGui.LuannyLoader:Destroy() end
-
-    local loaderGui = Instance.new("ScreenGui")
-    loaderGui.Name = "LuannyLoader"
-    loaderGui.IgnoreGuiInset = true
-    loaderGui.ResetOnSpawn = false
-    loaderGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    loaderGui.DisplayOrder = 999
-    loaderGui.Parent = CoreGui
-
-    local group = Instance.new("CanvasGroup", loaderGui)
-    group.AnchorPoint = Vector2.new(0.5, 0.5)
-    group.Position = UDim2.fromScale(0.5, 0.5)
-    group.Size = UDim2.fromOffset(320, 180)
-    group.BackgroundTransparency = 1
-    group.GroupTransparency = 1
-
-    local outline = Instance.new("Frame", group)
-    outline.Size = UDim2.fromOffset(320, 180)
-    outline.BackgroundColor3 = Color3.fromHex("000005")
-    outline.BorderSizePixel = 0
-
-    local accentBorder = Instance.new("Frame", outline)
-    accentBorder.Position = UDim2.new(0, 1, 0, 1)
-    accentBorder.Size = UDim2.new(1, -2, 1, -2)
-    accentBorder.BackgroundColor3 = LoaderAccent
-    accentBorder.BorderSizePixel = 0
-
-    local bg = Instance.new("Frame", accentBorder)
-    bg.Position = UDim2.new(0, 1, 0, 1)
-    bg.Size = UDim2.new(1, -2, 1, -2)
-    bg.BackgroundColor3 = Color3.fromHex("191919")
-    bg.BorderSizePixel = 0
-
-    local titleLbl = Instance.new("TextLabel", bg)
-    titleLbl.Size = UDim2.new(1, 0, 0, 20)
-    titleLbl.Position = UDim2.new(0, 0, 0, 8)
-    titleLbl.BackgroundTransparency = 1
-    titleLbl.Text = loaderTitle
-    titleLbl.TextColor3 = Color3.fromHex("E8E8E8")
-    titleLbl.FontFace = FontTitle
-    titleLbl.TextSize = 13
-
-    local icon = Instance.new("ImageLabel", bg)
-    icon.AnchorPoint = Vector2.new(0.5, 0.5)
-    icon.Position = UDim2.new(0.5, 0, 0.5, -6)
-    icon.Size = UDim2.fromOffset(92, 92)
-    icon.BackgroundTransparency = 1
-    icon.ScaleType = Enum.ScaleType.Fit
-    Instance.new("UICorner", icon).CornerRadius = UDim.new(0, 5)
-    if typeof(logoSrc) == "string" and logoSrc ~= "" then
-        icon.Image = logoSrc
-    else
-        icon.Visible = false
-    end
-
-    local statusLbl = Instance.new("TextLabel", bg)
-    statusLbl.AnchorPoint = Vector2.new(0.5, 1)
-    statusLbl.Position = UDim2.new(0.5, 0, 1, -32)
-    statusLbl.Size = UDim2.fromOffset(280, 16)
-    statusLbl.BackgroundTransparency = 1
-    statusLbl.Text = ""
-    statusLbl.TextColor3 = Color3.fromHex("E8E8E8")
-    statusLbl.FontFace = FontUI
-    statusLbl.TextSize = 12
-
-    local sliderInline = Instance.new("Frame", bg)
-    sliderInline.AnchorPoint = Vector2.new(0.5, 1)
-    sliderInline.Position = UDim2.new(0.5, 0, 1, -12)
-    sliderInline.Size = UDim2.fromOffset(205, 15)
-    sliderInline.BackgroundColor3 = Color3.fromHex("323232")
-    sliderInline.BackgroundTransparency = 0.75
-    sliderInline.BorderSizePixel = 0
-
-    local sliderFill = Instance.new("Frame", sliderInline)
-    sliderFill.Position = UDim2.new(0, 1, 0, 1)
-    sliderFill.Size = UDim2.fromOffset(0, 13)
-    sliderFill.BackgroundColor3 = LoaderAccent
-    sliderFill.BackgroundTransparency = 0.75
-    sliderFill.BorderSizePixel = 0
-
-    local sliderTip = Instance.new("Frame", sliderInline)
-    sliderTip.Position = UDim2.new(0, 1, 0, 1)
-    sliderTip.Size = UDim2.fromOffset(0, 13)
-    sliderTip.BackgroundColor3 = LoaderAccentTip
-    sliderTip.BackgroundTransparency = 0.45
-    sliderTip.BorderSizePixel = 0
-    sliderTip.Visible = false
-
-    local destroyed = false
-    local barFull = sliderInline.AbsoluteSize.X - 2
-    local curW, targetW = 0, 0
-
-    local measureConn
-    measureConn = sliderInline:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-        barFull = sliderInline.AbsoluteSize.X - 2
-    end)
-
-    local loopConn = RunService.RenderStepped:Connect(function(dt)
-        if destroyed then return end
-        curW = curW + (targetW - curW) * math.min(dt * 10, 1)
-        if math.abs(targetW - curW) < 0.4 then curW = targetW end
-        local w = math.max(curW, 0)
-        sliderFill.Size = UDim2.fromOffset(w, 13)
-        sliderTip.Visible = w > 3
-        sliderTip.Size = UDim2.fromOffset(math.min(w, 2.5), 13)
-        sliderTip.Position = UDim2.new(0, 1 + math.max(w - 2.5, 0), 0, 1)
-    end)
-
-    TweenService:Create(group, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        GroupTransparency = 0
-    }):Play()
-
-    local Loader = { _Max = loaderMax }
-    function Loader:Set(val, txt)
-        if destroyed then return end
-        if val ~= nil then
-            targetW = barFull * (math.clamp(tonumber(val) or 0, 0, loaderMax) / loaderMax)
-        end
-        if txt ~= nil then statusLbl.Text = tostring(txt) end
-    end
-    function Loader:Destroy(OnDone)
-        if destroyed then return end
-        destroyed = true
-        local fade = TweenService:Create(group, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-            GroupTransparency = 1
-        })
-        fade:Play()
-        fade.Completed:Connect(function()
-            if loopConn then loopConn:Disconnect() end
-            if measureConn then measureConn:Disconnect() end
-            loaderGui:Destroy()
-            --// 加载器完全消失后，再执行后续（如创建主界面）
-            if typeof(OnDone) == "function" then task.spawn(OnDone) end
-        end)
-    end
-    Loader.Finish = Loader.Destroy
-    return Loader
+	options = typeof(options) == "table" and options or {}
+	local Size = options.Size
+	if typeof(Size) ~= "Vector2" then
+		Size = Vector2.new(tonumber(options.Width) or 300, tonumber(options.Height) or 240)
+	end
+	return BuildDrawingLoader(tostring(options.Title or "Loading"), Size, options.Icon or options.Logo)
 end
 
 return LuannyUi
