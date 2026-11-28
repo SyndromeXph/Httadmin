@@ -997,8 +997,8 @@ end
 
 
 --// ============================================================
---// Loading Animation —— XoneScriptK BuildDrawingLoader 原版同款
---// 用法: local Loader = UI:ShowLoader({Title="XoneScriptK"})
+--// Loading Animation —— Httadmin BuildDrawingLoader 原版同款
+--// 用法: local Loader = UI:ShowLoader({Title="Httadmin"})
 --//       Loader:Set(1, "Loading assets...")  Loader:Destroy()
 --// ============================================================
 local LoaderLibrary = {
